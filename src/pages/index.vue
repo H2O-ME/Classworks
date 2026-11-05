@@ -218,6 +218,7 @@
       :key="toast.seq"
       :show="toast.show"
       :message="toast.message"
+      :icon="toast.icon"
       :action="toast.action"
       :persistent="toast.persistent"
       @action="onToastAction"
@@ -326,12 +327,14 @@ const dialogContent = ref("");
 const copyConfirmVisible = ref(false);
 const copying = ref(false);
 
-const toast = reactive({ show: false, message: "", action: "", persistent: false, seq: 0, handler: null });
+const toast = reactive({ show: false, message: "", icon: "", action: "", persistent: false, seq: 0, handler: null });
 
 function flash(message, options = {}) {
   Object.assign(toast, {
     show: true,
     message,
+    // 只有「远端已同步」这类提示会传 icon；不传时交给 AppToast 的默认云勾图标
+    icon: options.icon || "",
     action: options.action || "",
     persistent: Boolean(options.persistent),
     handler: options.handler || null,

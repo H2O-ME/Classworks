@@ -130,7 +130,7 @@ check("空时间戳返回空串", formatTime(0) === "");
 {
   const map = new Map();
   globalThis.window = { localStorage: { getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, String(v)) } };
-  const { getFontLevel, setFontLevel } = await import("./settings.js");
+  const { getFontLevel } = await import("./settings.js");
 
   map.clear();
   check("无存储时字号为 0", getFontLevel() === 0);

@@ -46,8 +46,12 @@ docker compose logs -f    # 看启动与健康检查
 ```
 
 - 容器只绑定 `127.0.0.1:3100`，不直接暴露公网
-- SQLite 落在命名卷 `data` 里，`docker compose down` 不会丢数据
-- 备份：`docker compose exec app sh -c 'cp /app/data/db.sqlite /app/data/db-$(date +%F).sqlite'` 再考出容器卷
+- SQLite 落在命名卷 `classworks-data` 里，`docker compose down` 不会丢数据
+- 备份：WAL 下别直接 `cp` 正在写的 db，用 `VACUUM INTO` 出单文件再拷出容器卷
+  ```bash
+  docker compose exec api node -e "new (require('better-sqlite3'))('/app/data/db.sqlite').exec(\"VACUUM INTO '/app/data/backup.sqlite'\")"
+  docker compose cp api:/app/data/backup.sqlite ./backup-$(date +%F).sqlite
+  ```
 
 ### 反向代理 + HTTPS
 

@@ -91,15 +91,16 @@ docker compose stop && docker compose cp api:/app/data ./backup-data-$(date +%F)
 tar -czf server.tgz --exclude=node_modules --exclude=dist --exclude=data --exclude=.env -C /path/to/Classworks server
 scp server.tgz root@<vps>:/opt/classworks/
 
-# 服务器上
+# 服务器上（compose 只有 image，没有 build，必须 pull；GHCR 包需先设为 Public 或 docker login）
 cd /opt/classworks && tar -xzf server.tgz && cd server
 cp .env.example .env          # 填 BOARD_TOKEN（必填，写入口令）
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 docker compose ps             # 等 health 变 healthy
 curl -s http://127.0.0.1:3100/api/health
 ```
 
-镜像内用 `npm install`（不是 pnpm）：server 是独立小项目，没有 pnpm 工作区文件，npm 最省事；依赖版本已在 package.json 里钉死。容器内 `node:22-bookworm-slim` 已含 npm。
+镜像内用 `npm install`（不是 pnpm）：server 是独立小项目，没有 pnpm 工作区文件，npm 最省事；直接依赖版本已在 package.json 里钉死（没有 lockfile，传递依赖仍随上游浮动）。容器内 `node:22-bookworm-slim` 已含 npm。
 
 ## 与最初计划的偏离（都是刻意取舍）
 
