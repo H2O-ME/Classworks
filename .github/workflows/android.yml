@@ -89,18 +89,16 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASS" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > classworks.keystore
             STORE_PASSWORD="$STORE_PASS"
             echo "使用仓库 Secrets 里的 keystore"
           else
-            keytool -genkeypair -v -keystore classworks.keystore -alias classworks \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass classworks2026 -keypass classworks2026 \
-              -dname "CN=Classworks, OU=Class, O=Classworks, L=CN, C=CN"
-            STORE_PASSWORD="classworks2026"
-            base64 -w0 classworks.keystore > classworks.keystore.b64
-            echo "现场生成 keystore（首次；把它存进 Secrets 保证后续签名一致）"
+            # 不能在这里现场生成：每次 CI 换一把签名，覆盖安装会 INSTALL_FAILED_UPDATE_INCOMPATIBLE，
+            # 而且把生成的 keystore 传出去等于泄露签名私钥。
+            echo "缺少 ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD。" >&2
+            echo "本地生成一次 keystore 并写入 GitHub Secrets（见 client/SIGNING.md），否则每次出的包签名都不同。" >&2
+            exit 1
           fi
           printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=classworks\nkeyPassword=%s\n' \
             "$(pwd)/classworks.keystore" "$STORE_PASSWORD" "$STORE_PASSWORD" > keystore.properties
@@ -129,7 +127,6 @@ jobs:
           mkdir -p out
           cp client/gen/android/signed/Classworks.apk out/Classworks.apk
           ls -la out/
-          if [ -f client/gen/android/classworks.keystore.b64 ]; then cp client/gen/android/classworks.keystore.b64 out/; fi
 
       - uses: actions/upload-artifact@v4
         with:
@@ -138,7 +135,7 @@ jobs:
           path: out/*
 
       # 推 android-v* 标签时挂 Release，手机可直接下载安装
-      # 注意：只传 APK，keystore.b64 绝不能进 Release（那是签名私钥）
+      # 注意：只传 APK。签名私钥只存在于 Secrets 与 runner 临时目录，不进 artifact / Release
       - name: 附加到 GitHub Release
         if: startsWith(github.ref, 'refs/tags/android-v')
         uses: softprops/action-gh-release@v2

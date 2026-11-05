@@ -96,6 +96,25 @@ const gitignore = readFileSync("client/.gitignore", "utf8");
 if (/updater-key/.test(gitignore)) ok(".gitignore 已忽略 updater-key");
 else bad(".gitignore 未忽略 updater-key");
 
+console.log("▶ 白板口令一致性");
+// 口令散落在构建配置、客户端窗口 URL、安卓占位页、讲台快捷方式脚本里，
+// 改一边忘另一边 = 客户端能打开但只读/改不了，现场很难察觉。
+{
+  const keys = [];
+  const tokenOf = (label, text, regex) => {
+    const matched = regex.exec(text)?.[1];
+    if (!matched) bad(`${label} 找不到口令`);
+    else keys.push({ label, key: matched });
+  };
+  tokenOf("env.production", readFileSync(".env.production", "utf8"), /VITE_BOARD_TOKEN=(\S+)/);
+  tokenOf("tauri.conf.json", readFileSync(confPath, "utf8"), /[?&]key=([^"&]+)/);
+  tokenOf("client/web/index.html", readFileSync("client/web/index.html", "utf8"), /[?&]key=([^"&]+)/);
+  tokenOf("win/install-shortcuts.ps1", readFileSync("win/install-shortcuts.ps1", "utf8"), /\$Key = "([^"]+)"/);
+  const distinct = new Set(keys.map((item) => item.key));
+  if (distinct.size === 1) ok(`4 处口令一致: ${keys[0]?.key}`);
+  else bad(`口令不一致: ${keys.map((item) => `${item.label}=${item.key}`).join(" / ")}`);
+}
+
 console.log("▶ Rust 编译检查");
 function cargoCheck(args, label, required) {
   try {
