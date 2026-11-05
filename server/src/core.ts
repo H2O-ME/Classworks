@@ -43,13 +43,17 @@ function migrate(db: Database.Database) {
   db.exec('DROP TABLE IF EXISTS users')
   const columns = db.prepare('PRAGMA table_info(homeworks)').all() as { name: string }[]
   if (!columns.some((column) => column.name === 'room')) return
-  db.exec('ALTER TABLE homeworks RENAME TO homeworks_legacy')
-  db.exec(HOMEWORKS_DDL)
-  // SQLite 保证裸列取自 MAX() 命中的那一行，所以 content 与 updated_at 是同一版
-  db.exec(
-    `INSERT INTO homeworks (date, subject, content, updated_at)
-     SELECT date, subject, content, MAX(updated_at) FROM homeworks_legacy GROUP BY date, subject`,
-  )
-  db.exec('DROP TABLE homeworks_legacy')
+  // 整段迁移必须原子：中途崩溃会留下「新空表 + 数据还在 homeworks_legacy」的状态，
+  // 下次启动因为新表没有 room 列会直接跳过迁移，表现为作业全部消失。
+  db.transaction(() => {
+    db.exec('ALTER TABLE homeworks RENAME TO homeworks_legacy')
+    db.exec(HOMEWORKS_DDL)
+    // SQLite 保证裸列取自 MAX() 命中的那一行，所以 content 与 updated_at 是同一版
+    db.exec(
+      `INSERT INTO homeworks (date, subject, content, updated_at)
+       SELECT date, subject, content, MAX(updated_at) FROM homeworks_legacy GROUP BY date, subject`,
+    )
+    db.exec('DROP TABLE homeworks_legacy')
+  })()
   console.log('数据库已迁移：homeworks 去掉 room 维度，history_logs / users 已删除')
 }

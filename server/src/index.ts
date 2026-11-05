@@ -5,6 +5,7 @@
 //   其他人   → 只读（读接口公开）
 import { Hono } from 'hono'
 import type { Context } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { cors } from 'hono/cors'
 import { serve } from '@hono/node-server'
 import { timingSafeEqual } from 'node:crypto'
@@ -25,7 +26,13 @@ const qUpsert = db.prepare(`
 const MAX = { subject: 16, content: 20000 }
 
 // 信任边界：所有字段都在这里过一遍，非法返回 400。needSubject 只有写接口需要。
+// 类型不符必须 400，不能静默回落：写接口里 content 被降级成 '' 会把该科作业清空，
+// 客户端还收到 200 以为保存成功。date 同理（非字符串会被当成「今天」）。
 function parse(input: Record<string, unknown>, needSubject = false) {
+  if (input.date !== undefined && typeof input.date !== 'string') return { error: 'date 必须是字符串' }
+  if ((needSubject || input.content !== undefined) && typeof input.content !== 'string') {
+    return { error: 'content 必须是字符串' }
+  }
   const date = typeof input.date === 'string' && input.date ? input.date : today()
   const subject = typeof input.subject === 'string' ? input.subject : ''
   const content = typeof input.content === 'string' ? input.content : ''
@@ -131,29 +138,42 @@ app.get('/api/board', (c) => {
 })
 
 // ── 写：只有白板口令，其余 401 ──
-app.post('/api/board/save', async (c) => {
-  const body = await c.req.json().catch(() => null)
-  if (!body || typeof body !== 'object') return c.json({ error: '请求体非法' }, 400)
-  const parsed = parse(body as Record<string, unknown>, true)
-  if ('error' in parsed) return c.json({ error: parsed.error }, 400)
-  const { date, subject, content } = parsed
+// 体积上限在解析之前生效：JSON.parse 一个几十 MB 的包同样吃内存，未鉴权请求不该有机会。
+// 20000 字上限按 UTF-8 中文约 60KB，128KB 留足余量。
+app.post(
+  '/api/board/save',
+  bodyLimit({ maxSize: 128 * 1024, onError: (c) => c.json({ error: '请求体过大' }, 413) }),
+  async (c) => {
+    const body = await c.req.json().catch(() => null)
+    if (!body || typeof body !== 'object') return c.json({ error: '请求体非法' }, 400)
+    const parsed = parse(body as Record<string, unknown>, true)
+    if ('error' in parsed) return c.json({ error: parsed.error }, 400)
+    const { date, subject, content } = parsed
 
-  if (!authorize(c).ok) return c.json({ error: '缺少有效的写入口令' }, 401)
+    // 失败口令单独计数：爆破要限流，但不能让一串 401 把白板自己的写入配额吃光。
+    sweepHits()
+    if (!authorize(c).ok) {
+      if (overLimit(`savefail|${clientIp(c)}`, SAVE_LIMIT)) {
+        c.header('Retry-After', String(WINDOW_MS / 1000))
+        return c.json({ error: '尝试过于频繁，请稍后再试' }, 429)
+      }
+      return c.json({ error: '缺少有效的写入口令' }, 401)
+    }
 
-  sweepHits()
-  if (overLimit(`save|${clientIp(c)}`, SAVE_LIMIT)) {
-    c.header('Retry-After', String(WINDOW_MS / 1000))
-    return c.json({ error: '提交过于频繁，请稍后再试' }, 429)
-  }
+    if (overLimit(`save|${clientIp(c)}`, SAVE_LIMIT)) {
+      c.header('Retry-After', String(WINDOW_MS / 1000))
+      return c.json({ error: '提交过于频繁，请稍后再试' }, 429)
+    }
 
-  const cur = qGet.get(date, subject) as { content: string; updated_at: number } | undefined
-  // 幂等短路：内容没变就不动 updated_at（重试队列重发同一条不会把卡片闪一下）
-  if (cur && cur.content === content) return c.json({ content: cur.content, updatedAt: cur.updated_at })
+    const cur = qGet.get(date, subject) as { content: string; updated_at: number } | undefined
+    // 幂等短路：内容没变就不动 updated_at（重试队列重发同一条不会把卡片闪一下）
+    if (cur && cur.content === content) return c.json({ content: cur.content, updatedAt: cur.updated_at })
 
-  const now = Date.now()
-  qUpsert.run(date, subject, content, now)
-  return c.json({ content, updatedAt: now })
-})
+    const now = Date.now()
+    qUpsert.run(date, subject, content, now)
+    return c.json({ content, updatedAt: now })
+  },
+)
 
 app.notFound((c) => c.json({ error: '不存在' }, 404))
 app.onError((err, c) => {

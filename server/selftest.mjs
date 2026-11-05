@@ -70,21 +70,29 @@ try {
     insert.run('class1', '20261031', '语文', '只有一份', 200)
     old.close()
 
-    // 重启一个带旧库的服务实例触发迁移；再开一次必须发现已迁移并跳过（幂等）
-    const migrateChild = spawn(process.execPath, ['dist/index.js'], {
-      env: { ...process.env, PORT: String(PORT + 1), BOARD_TOKEN, DB_PATH: legacyPath, CORS_ORIGINS: '*' },
-      stdio: ['ignore', 'pipe', 'inherit'],
-    })
-    for (let i = 0; i < 40; i++) {
-      try {
-        if ((await fetch(`http://127.0.0.1:${PORT + 1}/api/health`)).ok) break
-      } catch {
-        // 服务还没起来：继续等
+    // 重启带旧库的服务实例触发迁移；再开一次必须发现已迁移并跳过（幂等）。
+    // 这里必须真的起两次：只起一次的话「迁移幂等」只是注释，没有断言。
+    const startMigrateInstance = async (port) => {
+      const instance = spawn(process.execPath, ['dist/index.js'], {
+        env: { ...process.env, PORT: String(port), BOARD_TOKEN, DB_PATH: legacyPath, CORS_ORIGINS: '*' },
+        stdio: ['ignore', 'pipe', 'inherit'],
+      })
+      for (let i = 0; i < 40; i++) {
+        try {
+          if ((await fetch(`http://127.0.0.1:${port}/api/health`)).ok) return instance
+        } catch {
+          // 服务还没起来：继续等
+        }
+        await new Promise((r) => setTimeout(r, 250))
       }
-      await new Promise((r) => setTimeout(r, 250))
+      instance.kill()
+      throw new Error(`迁移实例未能启动（端口 ${port}）`)
     }
-    migrateChild.kill()
-    await new Promise((r) => migrateChild.once('exit', r))
+    for (const port of [PORT + 1, PORT + 2]) {
+      const instance = await startMigrateInstance(port)
+      instance.kill()
+      await new Promise((r) => instance.once('exit', r))
+    }
 
     const db = new Database(legacyPath, { readonly: true })
     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name)
@@ -96,6 +104,7 @@ try {
     ok(rows.length === 2, `多房间同日同科折叠为 1 行（共 ${rows.length} 行）`)
     ok(rows[0].content === '二班新稿', '保留 updated_at 最大的那一版（二班新稿）')
     ok(rows[1].content === '只有一份', '单份数据原样保留')
+    ok(!tables.includes('homeworks_legacy'), '迁移后不留 homeworks_legacy（二次启动幂等）')
   }
 
   step('health 与 CORS 预检')
@@ -156,6 +165,11 @@ try {
   ok((await save({ subject: 'x'.repeat(17), content: 'y' })).status === 400, 'subject 超长 → 400')
   ok((await save({ subject: '体育', content: 'y' })).status === 400, '未知学科 → 400')
   ok((await save({ subject: '数学', content: 'y'.repeat(20001) })).status === 400, 'content 超长 → 400')
+  // 类型不符必须拒绝：静默回落成 '' 会把该科作业清空，而客户端收到 200 以为保存成功
+  ok((await save({ date: 20261101, subject: '数学', content: 'x' })).status === 400, 'date 非字符串 → 400')
+  ok((await save({ subject: '数学', content: 123 })).status === 400, 'content 非字符串 → 400（不静默清空）')
+  ok((await save({ subject: '数学' })).status === 400, '写接口缺 content → 400')
+  ok((await save({ subject: '数学', content: 'y'.repeat(200_000) })).status === 413, '超大请求体 → 413（解析前就拦掉）')
 
   step('写入 → 读取往返 + 幂等')
   const readBack = await (await fetch(`${base}/board?date=${DATE}`)).json()
@@ -177,6 +191,15 @@ try {
   ok(limited !== null, '超过阈值后返回 429')
   ok(limited?.headers.get('Retry-After') === '60', '429 带 Retry-After 头')
   ok((await limited.json()).error.includes('频繁'), '429 报文说明原因')
+
+  step('失败口令也限流（不能换着 token 无限猜）')
+  let badAuthLimited = null
+  for (let i = 0; i < 45 && !badAuthLimited; i += 1) {
+    const res = await save({ subject: '地理', content: '暴力猜口令' }, { 'X-Board-Token': `guess-${i}` })
+    if (res.status === 429) badAuthLimited = res
+  }
+  ok(badAuthLimited !== null, '连续错误口令 → 429')
+  ok(badAuthLimited?.headers.get('Retry-After') === '60', '失败口令 429 也带 Retry-After 头')
 
   console.log(`\n全部通过：${passed} 项断言`)
 } catch (err) {
