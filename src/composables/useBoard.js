@@ -104,6 +104,9 @@ export function useBoard() {
       persistCache();
       syncState.value = "idle";
     } catch (error) {
+      // 这一天没有缓存又拉不到（断网 / CDN 回源 522）：必须清空。否则上一天的作业会挂在
+      // 这一天的标题下面，提示还说「显示本地缓存」；照着它改还会把内容存错日期。
+      if (!cached) replaceState({ board: {}, updatedAtMap: {} });
       syncState.value = error.status === 0 ? "offline" : "error";
       if (error.status === 0) console.warn("拉取作业失败，使用本地缓存:", error.message);
     }

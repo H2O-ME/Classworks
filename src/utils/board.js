@@ -9,16 +9,17 @@ export function getDefaultSubjects() {
   return SUBJECTS.map((name, order) => ({ name, order }));
 }
 
-// 后端 subjects（{ 学科: { content, updatedAt } }）→ 页面用的扁平结构；空内容视为未填
+// 后端 subjects（{ 学科: { content, updatedAt } }）→ 页面用的扁平结构；空内容视为未填。
+// 空学科的时间戳要留在 updatedAtMap 里：轮询合并靠它判断「远端已清空」，丢了就永远删不掉（见 mergeRemote）
 export function boardFromApi(subjects) {
   const board = {};
   const updatedAtMap = {};
   for (const [subject, cell] of Object.entries(subjects || {})) {
     const content = typeof cell?.content === "string" ? cell.content : "";
     const updatedAt = Number(cell?.updatedAt) || 0;
+    if (updatedAt) updatedAtMap[subject] = updatedAt;
     if (!content.trim()) continue;
     board[subject] = content;
-    updatedAtMap[subject] = updatedAt;
   }
   return { board, updatedAtMap };
 }

@@ -222,7 +222,7 @@ function formatContent(content) {
 
 /* 键盘聚焦可见反馈：沿用蓝灰主色，不破坏卡片形态 */
 .homework-card:focus-visible {
-  outline: 0.125rem solid rgba(174, 191, 221, 0.6);
+  outline: 0.125rem solid rgba(var(--brand-rgb), 0.6);
   outline-offset: 1px;
 }
 

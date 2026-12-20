@@ -4,7 +4,9 @@
     <meta charset="UTF-8">
     <link rel="icon" type="image/svg+xml" href="/pwa/icon.svg">
     <link rel="icon" href="/favicon.ico" sizes="32x32">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+    <!-- interactive-widget=resizes-content：软键盘弹出时缩小布局视口（Chromium 108+ 默认只缩可视区），
+         弹窗跟着变矮，页脚的保存键才会露在键盘上方；不认这项的老浏览器忽略它 -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="mobile-web-app-capable" content="yes">

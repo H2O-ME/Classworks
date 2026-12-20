@@ -93,11 +93,12 @@
       v-if="!isToday && writable"
       variant="outline"
       class="side-action-btn"
+      aria-label="复制到今天"
       :disabled="copyToTodayLoading"
       @click="$emit('copy-to-today')"
     >
       <i-mdi-content-copy class="side-action-icon" />
-      {{ copyToTodayLoading ? "复制中…" : "复制到今天" }}
+      <span class="side-action-label">{{ copyToTodayLoading ? "复制中…" : "复制到今天" }}</span>
     </Button>
   </div>
 </template>
@@ -281,7 +282,7 @@ function onDateChange() {
 .date-picker-card .date-picker-input:focus-visible {
   outline: none;
   box-shadow: none;
-  border-color: rgba(174, 191, 221, 0.4);
+  border-color: rgba(var(--brand-rgb), 0.4);
 }
 
 @keyframes toolbar-rise {
@@ -369,6 +370,38 @@ function onDateChange() {
 
   .floating-toolbar-container .side-action-btn {
     bottom: calc(4.25rem + var(--sab, 0px));
+  }
+}
+
+/* 手表/极窄（最窄按 320 的视口宽算）：六个键每个 2.4rem 刚好排满一行，内边距和间距都收到最小，
+   否则最后两个键会被挤出屏幕 */
+@media (max-width: 380px) {
+  .floating-toolbar {
+    padding: 0.25rem;
+  }
+
+  .toolbar-buttons {
+    gap: 0;
+  }
+
+  .toolbar-buttons .tool-btn {
+    width: 2.4rem;
+    height: 2.4rem;
+    min-width: 2.4rem;
+  }
+
+  /* 带文字的「复制到今天」在手表上会盖住小半张作业卡，收成图标圆钮 */
+  .floating-toolbar-container .side-action-btn {
+    width: 2.6rem;
+    height: 2.6rem;
+    min-height: 2.6rem;
+    justify-content: center;
+    padding: 0;
+    border-radius: 50%;
+  }
+
+  .side-action-label {
+    display: none;
   }
 }
 

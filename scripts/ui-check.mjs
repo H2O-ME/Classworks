@@ -170,6 +170,21 @@ assert.equal(columnCount(2560), 3);
   );
 }
 
+// 回归守卫：口令校验遇到非 401（断网 / CDN 回源 521·522 / 限流 429）不能「降成只读后就不管」。
+// 踩过的坑：ESA 回源抖动时口令明明是对的，验一次 522 就永远只读，轮询再通也没人补验，
+// 页面也没有任何提示 —— 讲台只看到铅笔全没了。行为断言在 selfcheck.mjs，这里守结构不被删。
+{
+  const auth = readFileSync(new URL("../src/composables/useAuth.js", import.meta.url), "utf8");
+  assert.match(auth, /error\.status === 401/, "useAuth 只有明确的 401 才能丢令牌");
+  assert.match(auth, /retryDelay\(/, "useAuth 校验失败后必须安排退避重试");
+  assert.match(auth, /verifyNotice/, "useAuth 必须暴露校验结论，页面据此说明为什么只读");
+
+  const page = readFileSync(new URL("../src/pages/index.vue", import.meta.url), "utf8");
+  assert.match(page, /watch\(verifyNotice/, "index.vue 必须按校验结论提示（口令错 / 暂时连不上）");
+  // 踩过的坑：syncState 一变就清掉所有常驻提示，「白板口令不对」出现后几百毫秒就被加载完成顺手关掉
+  assert.doesNotMatch(page, /toast\.persistent\) toast\.show = false/, "不能一概清掉常驻提示：只撤本类别（retry）的那条");
+}
+
 // 回归守卫：全站尺寸基准必须留在 125%。
 // 踩过的坑：样式里写死 px 的字号/尺寸不会跟 rem 基准放大，正文会比周围小一圈。
 // 所以 <style> 块里除 1px 描边外都不该出现 px；断点（@media）必须留 px，
@@ -183,6 +198,7 @@ assert.equal(columnCount(2560), 3);
   );
 
   const styled = [
+    "src/components/AppDialog.vue",
     "src/components/home/HomeworkGrid.vue",
     "src/components/home/SubjectAddCard.vue",
     "src/components/common/HomeSkeleton.vue",

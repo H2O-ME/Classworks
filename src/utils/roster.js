@@ -1,6 +1,6 @@
 // 名单与加权抽签的纯函数（无副作用，便于 `node src/utils/selfcheck.mjs` 直接断言）
 // 仅用于点名展示；服务端无账号系统，不再有对应的建号名单。
-const DEFAULT_ROSTER = [
+export const DEFAULT_ROSTER = [
   "邴楷航",
   "常鑫圻",
   "陈瀚泽",
@@ -57,8 +57,41 @@ const DEFAULT_ROSTER = [
 // 权重为 0 的名字正常出现在名单里，但永远抽不中
 const ZERO_WEIGHT_NAMES = new Set(["田瀚文"]);
 
+// 自定义名单存在本机（设置页可改），每行一个名字；没存过或存成空的，用上面的内置名单。
+const ROSTER_KEY = "classworks:roster";
+
+// 文本 → 名单（纯函数，selfcheck 直接断言）：按行切、去首尾空白、丢空行、去重（保留首次出现的顺序）
+export function parseRoster(text) {
+  const names = [];
+  for (const raw of String(text ?? "").split(/\r?\n/)) {
+    const name = raw.trim();
+    if (name && !names.includes(name)) names.push(name);
+  }
+  return names;
+}
+
+// 本机实际使用的点名名单（名字沿用 getDefaultRoster：以内置名单为底，设置页改过就用改过的）
 export function getDefaultRoster() {
-  return [...DEFAULT_ROSTER];
+  let saved = null;
+  try {
+    saved = window.localStorage.getItem(ROSTER_KEY);
+  } catch {
+    // 读不了存储（教室电脑可能禁 localStorage）：用内置名单
+  }
+  const names = saved === null ? [] : parseRoster(saved);
+  // 存成空名单也回落内置名单，否则点名没人可抽
+  return names.length ? names : [...DEFAULT_ROSTER];
+}
+
+// 存自定义名单；为空或与内置名单一致就删掉存储，回落默认
+export function setRoster(text) {
+  const names = parseRoster(text);
+  try {
+    if (!names.length || names.join("\n") === DEFAULT_ROSTER.join("\n")) window.localStorage.removeItem(ROSTER_KEY);
+    else window.localStorage.setItem(ROSTER_KEY, names.join("\n"));
+  } catch (error) {
+    console.warn("保存点名名单失败:", error);
+  }
 }
 
 export function getPickWeight(name) {

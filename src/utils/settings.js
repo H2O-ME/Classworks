@@ -17,10 +17,24 @@ export const LIMITS = {
 const DEFAULTS = {
   fontLevel: 0,
   fontFamily: "system",
+  accent: "blue",
   lineHeight: LIMITS.lineHeight.def,
   letterSpacing: LIMITS.letterSpacing.def,
   paragraphGap: LIMITS.paragraphGap.def,
 };
+
+/*
+ * 强调色预设：存 RGB 分量，直接写进 --brand-rgb（index.css 的 :root 里默认就是第一项蓝灰）。
+ * 都挑深色底上够亮的浅色：既当底色淡染，也当文字（焦点描边、输入光标）看得清。
+ */
+export const ACCENTS = [
+  { id: "blue", name: "蓝灰", rgb: "174, 191, 221" },
+  { id: "mint", name: "青", rgb: "138, 222, 208" },
+  { id: "amber", name: "琥珀", rgb: "240, 198, 120" },
+  { id: "violet", name: "紫", rgb: "200, 180, 244" },
+  { id: "rose", name: "玫红", rgb: "240, 170, 192" },
+  { id: "green", name: "绿", rgb: "168, 218, 168" },
+];
 
 function clamp(value, { min, max, def }) {
   const num = Number(value);
@@ -41,6 +55,7 @@ export function getAppearance() {
     return {
       fontLevel: level,
       fontFamily: typeof raw?.fontFamily === "string" && raw.fontFamily ? raw.fontFamily : DEFAULTS.fontFamily,
+      accent: ACCENTS.some((item) => item.id === raw?.accent) ? raw.accent : DEFAULTS.accent,
       lineHeight: clamp(raw?.lineHeight ?? DEFAULTS.lineHeight, LIMITS.lineHeight),
       letterSpacing: clamp(raw?.letterSpacing ?? DEFAULTS.letterSpacing, LIMITS.letterSpacing),
       paragraphGap: clamp(raw?.paragraphGap ?? DEFAULTS.paragraphGap, LIMITS.paragraphGap),
@@ -75,6 +90,14 @@ export function resetAppearance() {
   } catch (error) {
     console.warn("重置外观设置失败:", error);
   }
+}
+
+// 把强调色写进 <html> 的 --brand-rgb：全站 rgba(var(--brand-rgb), …) 都跟着变。
+// 启动时（main.js）先调一次，免得先闪一下默认色
+export function applyAccent(accentId) {
+  if (typeof document === "undefined") return;
+  const accent = ACCENTS.find((item) => item.id === accentId) ?? ACCENTS[0];
+  document.documentElement.style.setProperty("--brand-rgb", accent.rgb);
 }
 
 // 外观 → 作业卡正文的内联样式。看板与设置页预览共用，避免两处样式漂移。

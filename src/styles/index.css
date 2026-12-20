@@ -34,6 +34,14 @@ html::-webkit-scrollbar {
   --sar: env(safe-area-inset-right, 0px);
 
   /*
+   * 强调色（蓝灰）的 RGB 分量：各处用 rgba(var(--brand-rgb), 透明度) 取浓淡。
+   * 老 WebView 不认 rgb(var(--x) / a) 与 color-mix()，所以拆成分量存。
+   */
+  --brand-rgb: 174, 191, 221;
+  /* 浮层底色：弹窗 */
+  --surface-overlay: #171717;
+
+  /*
    * shadcn-vue 令牌（tailwind.config.js 里映射成 bg-background / border-border 等）。
    * 深色是唯一主题，深色值直接落在 :root，不用 .dark 开关。
    * 页面观感仍由各组件自己的 CSS 决定，这些变量只服务 src/components/ui/ 里的基础组件。
@@ -156,7 +164,16 @@ body {
  */
 .dialog-surface {
   position: fixed;
-  inset: 0;
+  top: var(--vvt, 0px);
+  right: 0;
+  bottom: auto;
+  left: 0;
+  /*
+   * 高度跟「可视区」走，不跟布局视口（main.js 把 visualViewport 写进 --vvt / --vvh）：
+   * 软键盘弹出时不少 WebView 并不缩小布局视口，fixed 层还是整屏高，
+   * 页脚的「保存」就被键盘盖住。没有 visualViewport 的老环境回落 100%，行为不变。
+   */
+  height: var(--vvh, 100%);
   z-index: 200;
   display: flex;
   align-items: center;
@@ -175,6 +192,50 @@ body {
   padding: 0;
 }
 
+/*
+ * 通用弹窗按钮：配 shadcn <Button> 用在 AppDialog 的页脚里，全站弹窗同一套。
+ * 写在这里（而不是各页面 scoped 里各覆盖一遍）是为了只有一份：
+ * 以前确认框 / 点名 / 编辑器各写一遍近似样式，高度、圆角、字重都对不上。
+ */
+.dialog-btn-solid,
+.dialog-btn-ghost {
+  height: auto;
+  min-height: 2.75rem;
+  padding: 0 1.25rem;
+  border: 0;
+  border-radius: 0.625rem;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 800;
+  box-shadow: none;
+}
+
+.dialog-btn-solid {
+  background: #f3f3f3;
+  color: #121212;
+}
+
+.dialog-btn-solid:hover {
+  background: #ffffff;
+  color: #121212;
+}
+
+.dialog-btn-ghost {
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  font-weight: 600;
+}
+
+.dialog-btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.dialog-btn-solid:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 @media (max-width: 700px) {
   .app-bar-inner {
     padding: 0 0.875rem 0 1.25rem;
@@ -185,8 +246,12 @@ body {
   }
 }
 
-/* 手表/极窄：顶栏再收一档，给标题与操作区让位 */
+/* 手表/极窄：顶栏再收一档，给标题与操作区让位（整条从 4rem 降到 3.25rem，省出的高度留给正文） */
 @media (max-width: 380px) {
+  .board-app-bar {
+    height: calc(3.25rem + var(--sat, 0px));
+  }
+
   .app-bar-inner {
     gap: 0.625rem;
     padding: 0 0.625rem 0 0.875rem;

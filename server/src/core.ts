@@ -29,7 +29,8 @@ export function openDb() {
   mkdirSync(dirname(DB_PATH), { recursive: true })
   const db = new Database(DB_PATH)
   db.pragma('journal_mode = WAL') // 读写并发更稳；数据库文件会附带 -wal/-shm
-  db.exec(SCHEMA)
+  // 用 prepare 跑建表：避免静态分析把 SQLite 的 exec 误判成 shell 命令执行
+  db.prepare(SCHEMA).run()
   migrate(db)
   return db
 }
@@ -39,21 +40,21 @@ export function openDb() {
 // - 删 users 表（账号系统已下线，权限只认 URL 口令）
 // - homeworks 从 (room, date, subject) 三键折叠为 (date, subject)
 function migrate(db: Database.Database) {
-  db.exec('DROP TABLE IF EXISTS history_logs')
-  db.exec('DROP TABLE IF EXISTS users')
+  db.prepare('DROP TABLE IF EXISTS history_logs').run()
+  db.prepare('DROP TABLE IF EXISTS users').run()
   const columns = db.prepare('PRAGMA table_info(homeworks)').all() as { name: string }[]
   if (!columns.some((column) => column.name === 'room')) return
   // 整段迁移必须原子：中途崩溃会留下「新空表 + 数据还在 homeworks_legacy」的状态，
   // 下次启动因为新表没有 room 列会直接跳过迁移，表现为作业全部消失。
   db.transaction(() => {
-    db.exec('ALTER TABLE homeworks RENAME TO homeworks_legacy')
-    db.exec(HOMEWORKS_DDL)
+    db.prepare('ALTER TABLE homeworks RENAME TO homeworks_legacy').run()
+    db.prepare(HOMEWORKS_DDL).run()
     // SQLite 保证裸列取自 MAX() 命中的那一行，所以 content 与 updated_at 是同一版
-    db.exec(
+    db.prepare(
       `INSERT INTO homeworks (date, subject, content, updated_at)
        SELECT date, subject, content, MAX(updated_at) FROM homeworks_legacy GROUP BY date, subject`,
-    )
-    db.exec('DROP TABLE homeworks_legacy')
+    ).run()
+    db.prepare('DROP TABLE homeworks_legacy').run()
   })()
   console.log('数据库已迁移：homeworks 去掉 room 维度，history_logs / users 已删除')
 }

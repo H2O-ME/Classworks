@@ -5,6 +5,9 @@
     "moduleResolution": "NodeNext",
     "strict": true,
     "skipLibCheck": true,
+    // 源码里相对引用写 .ts（Node ≥22.18 原生跑 TS 不做 .js → .ts 回映射，`pnpm dev` 才起得来），
+    // tsc 出包时自动改回 .js
+    "rewriteRelativeImportExtensions": true,
     "outDir": "dist",
     "rootDir": "src",
     "types": ["node"]

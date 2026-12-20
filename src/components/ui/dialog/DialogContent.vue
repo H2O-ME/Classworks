@@ -27,8 +27,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
 <template>
   <!--
     与原版一致的两层结构：遮罩 + 铺满视口的居中承接层。
-    卡片视觉交给调用方 class（.editor-card / .copy-confirm-card 等），
-    所以这里不写颜色/圆角/宽度工具类。关闭按钮也不内置：各弹窗标题栏里已经有。
+    卡片视觉统一由 AppDialog 提供，所以这里不写颜色/圆角/宽度工具类。关闭按钮也不内置：AppDialog 的标题栏已经有。
   -->
   <DialogPortal>
     <DialogOverlay class="dialog-backdrop" />

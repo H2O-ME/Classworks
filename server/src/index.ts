@@ -9,7 +9,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { cors } from 'hono/cors'
 import { serve } from '@hono/node-server'
 import { timingSafeEqual } from 'node:crypto'
-import { SUBJECTS, openDb, today } from './core.js'
+import { SUBJECTS, openDb, today } from './core.ts'
 
 const PORT = Number(process.env.PORT) || 3100
 const BOARD_TOKEN = process.env.BOARD_TOKEN ?? ''

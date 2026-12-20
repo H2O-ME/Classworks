@@ -17,8 +17,7 @@
     "clsx": "^2.1.1",
     "reka-ui": "^2.5.1",
     "tailwind-merge": "^2.6.0",
-    "vue": "^3.5.25",
-    "workbox-window": "^7.4.1"
+    "vue": "^3.5.25"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",

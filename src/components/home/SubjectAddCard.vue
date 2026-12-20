@@ -24,9 +24,9 @@ defineEmits(["add"]);
   gap: 0.4375rem;
   height: 2.75rem;
   padding: 0 1.125rem;
-  border: 1px solid rgba(174, 191, 221, 0.28);
+  border: 1px solid rgba(var(--brand-rgb), 0.28);
   border-radius: 0.875rem;
-  background: rgba(174, 191, 221, 0.06);
+  background: rgba(var(--brand-rgb), 0.06);
   color: rgba(255, 255, 255, 0.82);
   font: 600 0.9375rem/1 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
   cursor: pointer;
@@ -38,8 +38,8 @@ defineEmits(["add"]);
 }
 
 .add-tile:hover {
-  border-color: rgba(174, 191, 221, 0.6);
-  background: rgba(174, 191, 221, 0.12);
+  border-color: rgba(var(--brand-rgb), 0.6);
+  background: rgba(var(--brand-rgb), 0.12);
   color: #ffffff;
   transform: translateY(-1px);
 }

@@ -73,7 +73,7 @@ p {
   margin-top: 1.375rem;
 }
 
-/* 沿用全站按钮观感：实底浅色 / 蓝灰弱化（见 pick-solid 与 SubjectAddCard） */
+/* 沿用全站按钮观感：实底浅色 / 蓝灰弱化（同 .dialog-btn-solid 与 SubjectAddCard） */
 .btn-flat,
 .btn-tonal {
   display: inline-flex;
@@ -103,12 +103,12 @@ p {
 }
 
 .btn-tonal {
-  background: rgba(174, 191, 221, 0.14);
-  color: #aebfdd;
+  background: rgba(var(--brand-rgb), 0.14);
+  color: rgb(var(--brand-rgb));
 }
 
 .btn-tonal:hover {
-  background: rgba(174, 191, 221, 0.22);
-  color: #aebfdd;
+  background: rgba(var(--brand-rgb), 0.22);
+  color: rgb(var(--brand-rgb));
 }
 </style>

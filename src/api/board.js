@@ -66,12 +66,3 @@ export function checkBoardToken(boardToken) {
 export function getHealth() {
   return request("/api/health");
 }
-
-export function formatTime(timestamp) {
-  const value = Number(timestamp) || 0;
-  if (!value) return "";
-  // 后端存毫秒；万一给了秒级时间戳也能显示
-  const date = new Date(value < 1e12 ? value * 1000 : value);
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}

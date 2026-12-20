@@ -107,111 +107,84 @@
     />
 
     <!-- 复制到今天二次确认：小屏/手表误触会直接覆盖今天的内容，全端确认一次 -->
-    <Dialog
-      :open="copyConfirmVisible"
-      @update:open="copyConfirmVisible = $event"
+    <AppDialog
+      v-model:open="copyConfirmVisible"
+      title="复制作业到今天？"
+      size="sm"
     >
-      <DialogContent>
-        <div class="copy-confirm-card">
-          <DialogTitle class="copy-confirm-title">
-            复制作业到今天？
-          </DialogTitle>
-          <p class="copy-confirm-text">
-            将把 {{ dateLabel }} 的作业复制到今天，今天已有的内容会被覆盖。
-          </p>
-          <div class="copy-confirm-actions">
-            <Button
-              variant="ghost"
-              class="copy-confirm-cancel"
-              @click="copyConfirmVisible = false"
-            >
-              取消
-            </Button>
-            <Button
-              class="copy-confirm-solid"
-              @click="confirmCopyToToday"
-            >
-              确认复制
-            </Button>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+      <p class="confirm-text">
+        将把 {{ dateLabel }} 的作业复制到今天，今天已有的内容会被覆盖。
+      </p>
+      <template #footer>
+        <Button
+          variant="ghost"
+          class="dialog-btn-ghost"
+          @click="copyConfirmVisible = false"
+        >
+          取消
+        </Button>
+        <Button
+          class="dialog-btn-solid"
+          @click="confirmCopyToToday"
+        >
+          确认复制
+        </Button>
+      </template>
+    </AppDialog>
 
     <!-- 随机点名：先一级全班名单，再二级抽取滚动定格 -->
-    <Dialog
+    <AppDialog
       :open="rollVisible"
+      title="随机点名"
       @update:open="$event || closeRollCall()"
     >
-      <DialogContent>
-        <div class="pick-card">
-          <div class="pick-head-row">
-            <DialogTitle class="pick-head">
-              <i-mdi-account-question-outline class="pick-head-icon" />
-              <span>随机点名</span>
-            </DialogTitle>
-            <!-- 显式关闭键：抽取阶段原先只能点「名单」退回再关，容易误以为卡死 -->
-            <DialogClose as-child>
-              <Button
-                variant="ghost"
-                size="icon"
-                class="pick-close"
-                aria-label="关闭点名"
-              >
-                <i-mdi-close />
-              </Button>
-            </DialogClose>
+      <div
+        v-if="rollStep === 'list'"
+        class="roster-grid"
+      >
+        <span
+          v-for="name in rollRoster"
+          :key="name"
+          class="roster-chip"
+        >
+          {{ name }}
+        </span>
+      </div>
+
+      <template v-else>
+        <div
+          class="pick-stage"
+          :class="{ 'pick-landed': rollLanded }"
+        >
+          <div class="pick-name">
+            {{ rollName }}
           </div>
-
-          <div
-            v-if="rollStep === 'list'"
-            class="roster-grid"
-          >
-            <span
-              v-for="name in rollRoster"
-              :key="name"
-              class="roster-chip"
-            >
-              {{ name }}
-            </span>
-          </div>
-
-          <template v-else>
-            <div
-              class="pick-stage"
-              :class="{ 'pick-landed': rollLanded }"
-            >
-              <div class="pick-name">
-                {{ rollName }}
-              </div>
-              <div class="pick-hint">
-                {{ rollRolling ? "正在抽取…" : "抽中" }}
-              </div>
-            </div>
-            <div class="pick-count">
-              共 {{ rollRoster.length }} 人
-            </div>
-          </template>
-
-          <div class="pick-actions">
-            <Button
-              variant="ghost"
-              class="pick-ghost"
-              @click="rollStep === 'pick' ? openRollCall() : closeRollCall()"
-            >
-              {{ rollStep === "pick" ? "名单" : "关闭" }}
-            </Button>
-            <Button
-              class="pick-solid"
-              :disabled="rollRolling"
-              @click="doRoll()"
-            >
-              {{ rollStep === "pick" ? "再抽一次" : "随机点名" }}
-            </Button>
+          <div class="pick-hint">
+            {{ rollRolling ? "正在抽取…" : "抽中" }}
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+        <div class="pick-count">
+          共 {{ rollRoster.length }} 人
+        </div>
+      </template>
+
+      <template #footer>
+        <Button
+          variant="ghost"
+          class="dialog-btn-ghost"
+          @click="rollStep === 'pick' ? openRollCall() : closeRollCall()"
+        >
+          {{ rollStep === "pick" ? "名单" : "关闭" }}
+        </Button>
+        <Button
+          class="dialog-btn-solid"
+          :disabled="rollRolling"
+          @click="doRoll()"
+        >
+          {{ rollStep === "pick" ? "再抽一次" : "随机点名" }}
+        </Button>
+      </template>
+    </AppDialog>
 
     <!-- 同步提示：一次性/常驻都走公共 AppToast -->
     <AppToast
@@ -229,11 +202,11 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import AppDialog from "@/components/AppDialog.vue";
 import AppToast from "@/components/AppToast.vue";
 import FloatingToolbar from "@/components/FloatingToolbar.vue";
 import HomeworkEditDialog from "@/components/HomeworkEditDialog.vue";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import HomeSkeleton from "@/components/common/HomeSkeleton.vue";
 import HomeworkGrid from "@/components/home/HomeworkGrid.vue";
 import SubjectAddCard from "@/components/home/SubjectAddCard.vue";
@@ -254,7 +227,7 @@ import {
 import { appearanceStyle, getAppearance, getFontLevel, setFontLevel } from "@/utils/settings";
 import { ensureFont } from "@/utils/fonts";
 
-const { isBoard, canEdit, verifyBoardToken } = useAuth();
+const { isBoard, canEdit, verifyBoardToken, verifyNotice } = useAuth();
 const {
   currentDate,
   boardData,
@@ -327,7 +300,7 @@ const dialogContent = ref("");
 const copyConfirmVisible = ref(false);
 const copying = ref(false);
 
-const toast = reactive({ show: false, message: "", icon: "", action: "", persistent: false, seq: 0, handler: null });
+const toast = reactive({ show: false, message: "", icon: "", action: "", persistent: false, seq: 0, handler: null, kind: "" });
 
 function flash(message, options = {}) {
   Object.assign(toast, {
@@ -338,6 +311,8 @@ function flash(message, options = {}) {
     action: options.action || "",
     persistent: Boolean(options.persistent),
     handler: options.handler || null,
+    // 提示类别：常驻提示只由「管它的那个 watch」撤掉（口令类归 verifyNotice，重试类归 syncState）
+    kind: options.kind || "",
     seq: toast.seq + 1,
   });
 }
@@ -348,13 +323,17 @@ function onToastAction() {
   handler?.();
 }
 
-// 口令验证是进页面时的一次性请求：断网时验不了会一直只读，联网后补验
-function reverifyBoardToken() {
-  verifyBoardToken().then((status) => {
-    // 口令被拒要明说：否则讲台看到全灰只会以为板子坏了，以为是网络问题
-    if (status === "invalid") flash("白板口令不对，当前是只读模式。请检查快捷方式里的 ?key= 参数", { persistent: true });
-  });
-}
+// 口令校验结论（useAuth 遇到非 401 会自己退避重试）：被拒和「暂时问不到后端」都必须明说。
+// 踩过的坑：CDN 回源 521/522 时口令是对的，页面却一声不吭地变只读，讲台只会以为板子坏了。
+watch(verifyNotice, (notice) => {
+  if (notice === "invalid") {
+    flash("白板口令不对，当前是只读模式。请检查快捷方式里的 ?key= 参数", { persistent: true, kind: "verify" });
+  } else if (notice === "unreachable") {
+    flash("暂时连不上后端，无法确认白板口令：当前只读，恢复后自动解锁", { persistent: true, kind: "verify" });
+  } else if (toast.kind === "verify") {
+    toast.show = false;
+  }
+});
 
 // 离线/失败时给一条常驻可重试提示，恢复后自动消失；没有本地改动则只提示连不上
 watch(syncState, (state) => {
@@ -364,14 +343,17 @@ watch(syncState, (state) => {
         action: "立即重试",
         persistent: true,
         handler: retryNow,
+        kind: "retry",
       });
     } else {
       flash(state === "offline" ? "连不上后端，当前显示本地缓存" : "同步失败");
     }
   } else {
-    if (toast.persistent) toast.show = false;
+    // 只在真正恢复（idle）时撤掉「重试」那条。口令类的常驻提示归 verifyNotice 管，
+    // 后台重试途中会经过 syncing，也不能顺手把它清掉
+    if (state === "idle" && toast.kind === "retry") toast.show = false;
     // 同步恢复说明网络通了：还没验过口令就补验一次，别让大屏永远只读
-    if (state === "idle" && !isBoard.value) reverifyBoardToken();
+    if (state === "idle" && !isBoard.value) verifyBoardToken();
   }
 });
 
@@ -414,18 +396,25 @@ async function confirmCopyToToday() {
   if (!canEditAll.value || isToday.value) return;
   copying.value = true;
   const source = { ...boardData.value };
+  let queued = false;
   try {
     await load(todayKey.value);
     for (const subject of SUBJECTS) {
       const target = source[subject] || "";
       if ((boardData.value[subject] || "") === target) continue;
       const result = await saveSubject(subject, target);
+      // 网络抖动（CDN 回源 5xx 等）不中断：这一科已进重试队列，剩下的继续，整份复制联网后自动补齐
+      if (result.retry) {
+        queued = true;
+        continue;
+      }
       if (!result.ok) {
         flash(result.message || "复制失败，请稍后重试");
         return;
       }
     }
-    flash("已复制到今天");
+    // 有暂存时不另弹提示：syncState 那边已经给出带「立即重试」的常驻提示，再弹会把它顶掉
+    if (!queued) flash("已复制到今天");
   } finally {
     copying.value = false;
   }
@@ -445,7 +434,7 @@ onMounted(async () => {
   previousTitle = document.title;
   document.title = "Classworks";
   // 白板口令必须后端确认后才解锁编辑（?key=see 这类手误不能假可写）
-  reverifyBoardToken();
+  verifyBoardToken();
   const requested = formatDateKey(parseDateArg(new URLSearchParams(window.location.search).get("date") || todayKey.value));
   // load 的同步前缀先把本地缓存填进 boardData：命中缓存就立刻出内容，没有才等第一次 GET
   const pending = load(requested);
@@ -488,9 +477,9 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 0.3125rem;
   padding: 0.4375rem 0.75rem;
-  border: 1px solid rgba(174, 191, 221, 0.22);
+  border: 1px solid rgba(var(--brand-rgb), 0.22);
   border-radius: 0.5rem;
-  background: rgba(174, 191, 221, 0.08);
+  background: rgba(var(--brand-rgb), 0.08);
   color: rgba(255, 255, 255, 0.82);
   font-size: 0.8125rem;
   font-weight: 600;
@@ -621,132 +610,15 @@ onBeforeUnmount(() => {
   animation: fade-up 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* ── 复制到今天确认 / 409 冲突裁决对话框 ── */
-.copy-confirm-card {
-  width: 100%;
-  max-width: 26.25rem;
-  padding: 1.25rem;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 0.75rem;
-  background: #171717;
-  box-shadow: 0 1.5rem 3.5rem rgba(0, 0, 0, 0.32);
-}
-
-.copy-confirm-title {
-  color: #f1f1f1;
-  font-size: 1.0625rem;
-  font-weight: 800;
-}
-
-.copy-confirm-text {
-  margin: 0.625rem 0 0;
+/* ── 复制到今天确认：壳、标题栏、按钮都由 AppDialog 与 .dialog-btn-* 统一，这里只剩文案 ── */
+.confirm-text {
+  margin: 0;
   color: rgba(255, 255, 255, 0.66);
   font-size: 0.875rem;
   line-height: 1.6;
 }
 
-.copy-confirm-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.625rem;
-  margin-top: 1.125rem;
-}
-
-/* 覆盖 shadcn Button 默认盒模型：选择器前缀让特异性高于 Tailwind 单类工具类 */
-.copy-confirm-card .copy-confirm-cancel {
-  height: auto;
-  min-height: 2.5rem;
-  padding: 0 1rem;
-  border: 0;
-  border-radius: 0.5rem;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.72);
-  font-family: inherit;
-  font-size: 0.875rem;
-  font-weight: 600;
-  box-shadow: none;
-}
-
-.copy-confirm-card .copy-confirm-cancel:hover {
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.72);
-}
-
-.copy-confirm-card .copy-confirm-solid {
-  height: auto;
-  min-height: 2.5rem;
-  padding: 0 1.25rem;
-  border: 0;
-  border-radius: 0.625rem;
-  background: #f3f3f3;
-  color: #121212;
-  font-family: inherit;
-  font-size: 0.875rem;
-  font-weight: 800;
-  box-shadow: none;
-}
-
-.copy-confirm-card .copy-confirm-solid:hover {
-  background: #ffffff;
-  color: #121212;
-}
-
-/* ── 随机点名 ── */
-.pick-card {
-  width: 92%;
-  max-width: 40rem;
-  padding: 1.375rem 1.375rem 1.125rem;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 0.75rem;
-  background: #171717;
-  box-shadow: 0 1.5rem 3.5rem rgba(0, 0, 0, 0.32);
-  text-align: center;
-}
-
-/* 标题行：标题居中 + 右侧关闭键（抽取阶段也要能直接关） */
-.pick-head-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 2.4rem;
-}
-
-.pick-card .pick-close {
-  position: absolute;
-  top: 50%;
-  right: -0.25rem;
-  width: 2.4rem;
-  height: 2.4rem;
-  padding: 0;
-  border: 0;
-  border-radius: 0.5rem;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.6);
-  box-shadow: none;
-  transform: translateY(-50%);
-}
-
-.pick-card .pick-close:hover {
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.9);
-}
-
-.pick-head {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  color: #f1f1f1;
-  font-size: 1.0625rem;
-  font-weight: 800;
-}
-
-.pick-head-icon {
-  width: 1.375rem;
-  height: 1.375rem;
-}
-
+/* ── 随机点名（弹窗壳同样是 AppDialog，这里只有内容自身的样式）── */
 .roster-grid {
   display: flex;
   flex-wrap: wrap;
@@ -754,7 +626,7 @@ onBeforeUnmount(() => {
   align-content: flex-start;
   gap: 0.625rem;
   max-height: 52vh;
-  margin-top: 1rem;
+  margin-top: 0.75rem;
   overflow-y: auto;
   scrollbar-width: none;
 }
@@ -809,56 +681,30 @@ onBeforeUnmount(() => {
   margin-top: 0.25rem;
   color: rgba(255, 255, 255, 0.45);
   font-size: 0.8125rem;
+  text-align: center;
 }
 
-.pick-actions {
-  display: flex;
-  justify-content: center;
-  gap: 0.625rem;
-  margin-top: 1.125rem;
-}
+/* 手表/极窄屏：弹窗只有三百多像素高，点名内容收紧到「名字 + 抽中 + 人数」正好一屏，不被页脚切掉 */
+@media (max-width: 380px) {
+  .pick-stage {
+    margin-top: 0;
+  }
 
-.pick-card .pick-ghost {
-  height: auto;
-  min-height: 2.75rem;
-  padding: 0 1.125rem;
-  border: 0;
-  border-radius: 0.5rem;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.72);
-  font-family: inherit;
-  font-size: 0.875rem;
-  font-weight: 600;
-  box-shadow: none;
-}
+  .pick-name {
+    min-height: 6rem;
+    font-size: clamp(2.75rem, 17vw, 4rem);
+  }
 
-.pick-card .pick-ghost:hover {
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.72);
-}
+  .roster-grid {
+    gap: 0.375rem;
+    margin-top: 0.5rem;
+  }
 
-.pick-card .pick-solid {
-  height: auto;
-  min-height: 2.75rem;
-  padding: 0 1.625rem;
-  border: 0;
-  border-radius: 0.75rem;
-  background: #f3f3f3;
-  color: #121212;
-  font-family: inherit;
-  font-size: 0.9375rem;
-  font-weight: 800;
-  box-shadow: none;
-}
-
-.pick-card .pick-solid:hover {
-  background: #ffffff;
-  color: #121212;
-}
-
-.pick-card .pick-solid:disabled {
-  opacity: 0.6;
-  cursor: default;
+  .roster-chip {
+    min-width: 4.25rem;
+    padding: 0.4375rem 0.75rem;
+    font-size: 0.9063rem;
+  }
 }
 
 @keyframes pick-land {
@@ -931,25 +777,12 @@ onBeforeUnmount(() => {
   }
 }
 
+/* 手表/极窄：顶栏在 index.css 里降到 3.25rem，这里的撑满高度跟着改，否则页面会多出一小截滚动。
+   弹窗在窄屏下的收紧由 AppDialog 自己负责 */
 @media (max-width: 380px) {
-  .copy-confirm-actions {
-    flex-direction: column;
-  }
-
-  .copy-confirm-card .copy-confirm-cancel,
-  .copy-confirm-card .copy-confirm-solid {
-    width: 100%;
-    min-height: 2.75rem;
-  }
-
-  .pick-actions {
-    flex-direction: column;
-  }
-
-  .pick-card .pick-ghost,
-  .pick-card .pick-solid {
-    width: 100%;
-    min-height: 3rem;
+  .board-shell,
+  .board-container {
+    min-height: calc(100dvh - 3.25rem - var(--sat, 0px));
   }
 }
 </style>

@@ -58,10 +58,6 @@ export const FONTS = [
 // 谷歌字体对境内不稳：css 注入失败时静默回落，字型切换不阻塞页面
 const loadedCss = new Set();
 
-export function isFontLoaded(fontId) {
-  return loadedCss.has(fontId);
-}
-
 function injectCss(href) {
   const link = document.createElement("link");
   link.rel = "stylesheet";

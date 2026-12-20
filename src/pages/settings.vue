@@ -21,20 +21,21 @@
               设置
             </h1>
             <p class="truncate text-xs text-muted-foreground">
-              外观、身份与云端连接
+              外观、点名、身份与云端连接
             </p>
           </div>
         </div>
 
+        <!-- 待确认 = 口令带着但暂时连不上后端（CDN 回源 521/522、断网）：和「只读」分开显示 -->
         <Badge
           :variant="isBoard ? 'default' : 'secondary'"
           class="shrink-0 gap-1.5 font-medium"
         >
           <i-mdi-circle
             class="size-1.5"
-            :class="isBoard ? 'text-green-400' : 'text-muted-foreground'"
+            :class="isBoard ? 'text-green-400' : pendingVerify ? 'text-amber-300' : 'text-muted-foreground'"
           />
-          {{ isBoard ? "可编辑" : "只读" }}
+          {{ isBoard ? "可编辑" : pendingVerify ? "口令待确认" : "只读" }}
         </Badge>
       </div>
 
@@ -119,6 +120,44 @@
                 <div class="font-card-desc">
                   {{ font.desc }}
                 </div>
+              </button>
+            </div>
+          </CardContent>
+        </Card>
+
+        <!-- 强调色：作业卡焦点、添加学科按钮、弹窗标题竖条、输入光标的颜色，全站即时生效 -->
+        <Card class="border-border bg-card">
+          <CardHeader class="gap-1.5 p-5 pb-3">
+            <div class="flex items-center gap-2.5">
+              <i-mdi-palette-outline class="size-5 text-muted-foreground" />
+              <CardTitle class="text-base">
+                强调色
+              </CardTitle>
+            </div>
+            <CardDescription class="text-xs leading-relaxed">
+              只存在本机，回到首页即可看到效果。
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent class="p-5 pt-0">
+            <div
+              class="accent-row"
+              role="radiogroup"
+              aria-label="强调色"
+            >
+              <button
+                v-for="accent in ACCENTS"
+                :key="accent.id"
+                type="button"
+                role="radio"
+                :aria-checked="appearance.accent === accent.id"
+                class="accent-swatch"
+                :class="{ 'accent-swatch-active': appearance.accent === accent.id }"
+                :style="{ '--swatch': `rgb(${accent.rgb})` }"
+                @click="pickAccent(accent)"
+              >
+                <span class="accent-dot" />
+                <span>{{ accent.name }}</span>
               </button>
             </div>
           </CardContent>
@@ -218,6 +257,50 @@
         </div>
       </div>
 
+      <!-- ══ 点名 ══ -->
+      <div
+        v-show="section === 'roster'"
+        class="grid gap-4 md:grid-cols-2"
+      >
+        <Card class="border-border bg-card">
+          <CardHeader class="gap-1.5 p-5 pb-3">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5">
+                <i-mdi-account-group-outline class="size-5 text-muted-foreground" />
+                <CardTitle class="text-base">
+                  点名名单
+                </CardTitle>
+              </div>
+              <Button
+                variant="outline"
+                class="h-10 shrink-0 gap-1.5"
+                @click="resetRoster"
+              >
+                <i-mdi-restore class="size-4" />
+                恢复默认
+              </Button>
+            </div>
+            <CardDescription class="text-xs leading-relaxed">
+              每行一个名字，改完即时生效，只存在这台设备上；空行与重复的名字会自动忽略。
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent class="flex flex-col gap-3 p-5 pt-0">
+            <Textarea
+              v-model="rosterText"
+              class="roster-input"
+              aria-label="点名名单，每行一个名字"
+            />
+            <p
+              class="text-xs leading-relaxed text-muted-foreground"
+              aria-live="polite"
+            >
+              {{ rosterNames.length ? `共 ${rosterNames.length} 人` : "名单为空：点名时会使用内置的默认名单" }}
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
       <!-- ══ 身份 ══ -->
       <div
         v-show="section === 'identity'"
@@ -243,7 +326,7 @@
                   身份
                 </dt>
                 <dd class="min-w-0 truncate font-medium">
-                  {{ isBoard ? "希沃白板（免密）" : "访客（只读）" }}
+                  {{ identityLabel }}
                 </dd>
               </div>
               <div class="flex items-center justify-between gap-4 py-2.5 text-sm">
@@ -255,7 +338,16 @@
                 </dd>
               </div>
             </dl>
-            <p class="mt-3 text-xs leading-relaxed text-muted-foreground">
+            <p
+              v-if="pendingVerify"
+              class="mt-3 text-xs leading-relaxed text-amber-200/90"
+            >
+              口令已在，只是暂时连不上后端确认不了；联网后自动解锁，不用刷新页面。
+            </p>
+            <p
+              v-else
+              class="mt-3 text-xs leading-relaxed text-muted-foreground"
+            >
               写权限由链接里的 <code>?key=</code> 口令决定；没有口令就是只读。
             </p>
           </CardContent>
@@ -335,28 +427,37 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { Textarea } from "@/components/ui/textarea";
 import { API_BASE, getHealth } from "@/api/board";
 import { useAuth } from "@/composables/useAuth";
 import { SUBJECTS, getFontSize } from "@/utils/board";
 import { FONTS, ensureFont } from "@/utils/fonts";
+import { DEFAULT_ROSTER, getDefaultRoster, parseRoster, setRoster } from "@/utils/roster";
 import {
+  ACCENTS,
   LIMITS,
+  applyAccent,
   appearanceStyle,
   getAppearance,
   resetAppearance,
   setAppearance,
 } from "@/utils/settings";
 
-const { isBoard, canEdit } = useAuth();
+const { isBoard, canEdit, verifyBoardToken, verifyNotice } = useAuth();
+
+// 待确认 = 口令带着但暂时问不到后端（CDN 回源 521/522、断网）。和「只读」分开说：
+// 老师进来一看就知道是网络问题、会自己恢复，而不是以为口令错了
+const pendingVerify = computed(() => !isBoard.value && verifyNotice.value === "unreachable");
 
 const TABS = [
   { id: "appearance", label: "外观" },
+  { id: "roster", label: "点名" },
   { id: "identity", label: "身份" },
   { id: "cloud", label: "云端" },
 ];
@@ -421,17 +522,37 @@ function pickFont(font) {
   });
 }
 
+function pickAccent(accent) {
+  apply({ accent: accent.id });
+  applyAccent(accent.id);
+}
+
 function resetAll() {
   resetAppearance();
   appearance.value = getAppearance();
+  applyAccent(appearance.value.accent);
+}
+
+// 点名名单：输入即存（存本机）。清空时点名会回落内置名单，见 utils/roster.js
+const rosterText = ref(getDefaultRoster().join("\n"));
+const rosterNames = computed(() => parseRoster(rosterText.value));
+watch(rosterText, (text) => setRoster(text));
+
+function resetRoster() {
+  rosterText.value = DEFAULT_ROSTER.join("\n");
 }
 
 const health = ref("checking");
 const healthError = ref("");
 const healthLabel = computed(() => ({ checking: "检测中", ok: "已连接", fail: "连接失败" })[health.value]);
+const identityLabel = computed(() => {
+  if (isBoard.value) return "希沃白板（免密）";
+  return pendingVerify.value ? "白板口令待确认" : "访客（只读）";
+});
 const editableLabel = computed(() => {
   const names = SUBJECTS.filter((name) => canEdit(name));
-  return names.length === SUBJECTS.length ? "全部 6 科" : names.join("、") || "无（只读）";
+  if (names.length === SUBJECTS.length) return "全部 6 科";
+  return names.join("、") || (pendingVerify.value ? "确认后可编辑全部 6 科" : "无（只读）");
 });
 
 async function checkHealth() {
@@ -452,6 +573,8 @@ let previousTitle = null;
 onMounted(() => {
   previousTitle = document.title;
   document.title = "设置";
+  // 直接打开或刷新设置页时首页没机会验口令：这里补验，否则带着正确口令进来身份也显示只读
+  if (!isBoard.value) verifyBoardToken();
   checkHealth();
   // 进页面即加载已选字体，预览与首页保持一致
   ensureFont(appearance.value.fontFamily);
@@ -486,7 +609,7 @@ onBeforeUnmount(() => {
 }
 
 .tab-btn-active {
-  background: rgba(174, 191, 221, 0.14);
+  background: rgba(var(--brand-rgb), 0.14);
   color: #e7eef9;
 }
 
@@ -516,8 +639,8 @@ onBeforeUnmount(() => {
 }
 
 .font-card-active {
-  border-color: rgba(174, 191, 221, 0.55);
-  background: rgba(174, 191, 221, 0.1);
+  border-color: rgba(var(--brand-rgb), 0.55);
+  background: rgba(var(--brand-rgb), 0.1);
 }
 
 .font-card-name {
@@ -541,7 +664,7 @@ onBeforeUnmount(() => {
 }
 
 .font-card-active .font-tag {
-  background: rgba(174, 191, 221, 0.2);
+  background: rgba(var(--brand-rgb), 0.2);
   color: #cfdcf2;
 }
 
@@ -583,7 +706,7 @@ onBeforeUnmount(() => {
 }
 
 .adjust-value {
-  color: rgba(174, 191, 221, 0.95);
+  color: rgba(var(--brand-rgb), 0.95);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.8125rem;
   font-weight: 700;
@@ -594,7 +717,7 @@ onBeforeUnmount(() => {
   width: 100%;
   height: 2.4rem;
   margin: 0;
-  accent-color: #aebfdd;
+  accent-color: rgb(var(--brand-rgb));
   background: transparent;
   cursor: pointer;
 }
@@ -640,5 +763,66 @@ onBeforeUnmount(() => {
   color: rgba(255, 255, 255, 0.78);
   word-break: break-word;
   white-space: pre-wrap;
+}
+
+/* 强调色色板：圆点 + 名称，选中项用该颜色描边 */
+.accent-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.accent-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0 0.875rem 0 0.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0.75rem;
+  background: rgba(255, 255, 255, 0.02);
+  color: rgba(255, 255, 255, 0.72);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background-color 0.18s ease, color 0.18s ease;
+}
+
+.accent-swatch:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.accent-swatch-active,
+.accent-swatch-active:hover {
+  border-color: var(--swatch);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f1f1f1;
+}
+
+.accent-dot {
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.28);
+}
+
+/* 名单输入：每行一个名字，随内容长高，超过 18rem 内部滚动 */
+.roster-input {
+  height: auto;
+  min-height: 12rem;
+  max-height: 18rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0.625rem;
+  background: #1a1a1a;
+  color: #f2f2f2;
+  font-family: inherit;
+  font-size: 0.9375rem;
+  line-height: 1.9;
+  box-shadow: none;
 }
 </style>

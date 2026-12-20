@@ -1,5 +1,5 @@
 // 数据层自检：`node src/utils/selfcheck.mjs`（无需测试框架，断言失败即退出码 1）
-import { formatTime, retryDelay } from "../api/board.js";
+import { retryDelay } from "../api/board.js";
 import {
   SUBJECTS,
   boardFromApi,
@@ -11,7 +11,7 @@ import {
   toGridItems,
   unusedSubjects,
 } from "./board.js";
-import { getDefaultRoster, getPickWeight, pickRandomIndex } from "./roster.js";
+import { DEFAULT_ROSTER, getDefaultRoster, getPickWeight, parseRoster, pickRandomIndex, setRoster } from "./roster.js";
 
 let failed = 0;
 function check(name, condition) {
@@ -118,12 +118,15 @@ check("封顶 60s", retryDelay(20) === 60000);
     dateKey,
   });
   check("轮询: 远端清空的科被跟进删除", r4 && !("数学" in r4.board) && r4.board.语文 === "旧");
-}
 
-// ── 时间显示：毫秒与秒级时间戳都能格式化 ──
-check("毫秒时间戳", /^\d{2}-\d{2} \d{2}:\d{2}$/.test(formatTime(1_700_000_000_000)));
-check("秒级时间戳", /^\d{2}-\d{2} \d{2}:\d{2}$/.test(formatTime(1_700_000_000)));
-check("空时间戳返回空串", formatTime(0) === "");
+  // 真实数据流：后端把数学清空后回的是 { content: "", updatedAt }，要经过 boardFromApi 再进 mergeRemote。
+  // 踩过的坑：boardFromApi 把空学科的时间戳一起丢了，mergeRemote 永远等不到「远端已清空」，
+  // 上面那条手工构造入参的断言照样通过 —— 另一台设备清掉的作业在这一台永远删不掉。
+  const cleared = boardFromApi({ 语文: { content: "旧", updatedAt: 100 }, 数学: { content: "", updatedAt: 300 } });
+  const r5 = mergeRemote({ ...base, remote: cleared.board, remoteAt: cleared.updatedAtMap, pendingKeys: [], dateKey });
+  check("轮询: 后端清空的学科经 boardFromApi 后仍能被删掉", r5 && !("数学" in r5.board) && r5.board.语文 === "旧");
+  check("空内容仍不进看板", !("数学" in cleared.board));
+}
 
 // ── 字号档位：旧格式 { display: { fontSizeLevel } } 必须能读回来 ──
 // 换架构后把键拍平成 fontLevel，若不兼容旧格式，老师原来调好的字号会被重置成 16px。
@@ -159,6 +162,83 @@ check("空时间戳返回空串", formatTime(0) === "");
 
   map.set("classworks:settings", "not json");
   check("非法 JSON 回落 0", getFontLevel() === 0);
+
+  // 强调色：预设里选一个，写进全站的 --brand-rgb
+  const { ACCENTS, applyAccent } = await import("./settings.js");
+  map.set("classworks:settings", JSON.stringify({ accent: "amber" }));
+  check("强调色: 能读回", getAppearance().accent === "amber");
+  map.set("classworks:settings", JSON.stringify({ accent: "nope" }));
+  check("强调色: 未知值回落默认", getAppearance().accent === ACCENTS[0].id);
+  const written = {};
+  globalThis.document = { documentElement: { style: { setProperty: (key, value) => { written[key] = value; } } } };
+  applyAccent("amber");
+  delete globalThis.document;
+  check("强调色: 写入全站 --brand-rgb", written["--brand-rgb"] === ACCENTS.find((item) => item.id === "amber").rgb);
+}
+
+// ── 口令校验：只有后端明确的 401 才算口令错，其余一律「暂时问不到后端」并自动补验 ──
+// 踩过的坑：CDN 回源 521/522 时口令是对的，验一次失败就永远只读、还一声不吭。
+{
+  const calls = [];
+  // 假 fetch：按状态码回应。body 为 undefined 时模拟 CDN 回源失败的 HTML 报错页（json() 解析失败）
+  const reply = (status, body) => () => ({
+    ok: status === 200,
+    status,
+    json: async () => {
+      if (body === undefined) throw new SyntaxError("Unexpected token <");
+      return body;
+    },
+  });
+  let respond = reply(522);
+  globalThis.fetch = async (url) => {
+    calls.push(url);
+    return respond();
+  };
+  const store = new Map();
+  // 占位口令，不是任何环境的可用凭据
+  globalThis.window = {
+    location: { search: "?key=selfcheck-placeholder", pathname: "/", hash: "" },
+    history: { replaceState() {}, state: null },
+    sessionStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) },
+  };
+  const { useAuth, verifyBoardToken } = await import("../composables/useAuth.js");
+  const auth = useAuth();
+  const ok = () => reply(200, { ok: true });
+
+  check("口令校验: 522 不丢口令，先按只读", (await verifyBoardToken()) === "none" && Boolean(auth.token.value) && !auth.isBoard.value);
+  check("口令校验: 522 标记为「暂时问不到后端」", auth.verifyNotice.value === "unreachable");
+
+  respond = reply(200);
+  check("口令校验: 200 但不是 { ok: true } 不算通过", (await verifyBoardToken()) === "none" && !auth.isBoard.value);
+
+  respond = ok();
+  check("口令校验: 后端确认后解锁并撤掉提示", (await verifyBoardToken()) === "ok" && auth.isBoard.value && auth.verifyNotice.value === "");
+
+  // 自动补验：失败后不靠任何外部触发，退避计时器到点自己再问一次
+  const sent = calls.length;
+  respond = reply(522);
+  await verifyBoardToken();
+  respond = ok();
+  await new Promise((resolve) => setTimeout(resolve, retryDelay(1) + 300));
+  check("口令校验: 退避到点自动补验并解锁", calls.length === sent + 2 && auth.isBoard.value);
+
+  respond = reply(401, { error: "白板口令无效" });
+  check("口令校验: 只有 401 才丢口令", (await verifyBoardToken()) === "invalid" && !auth.token.value && auth.verifyNotice.value === "invalid");
+  check("口令校验: 没口令不再发请求", (await verifyBoardToken()) === "none" && calls.length === sent + 3);
+}
+
+// ── 点名名单：设置页可改（存本机），按行解析、去空、去重，空名单回落内置 ──
+{
+  const store = new Map();
+  globalThis.window = { localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) } };
+  check("名单: 按行解析、去空白、去重", parseRoster(" 张三 \n\n李四\r\n张三\n").join(",") === "张三,李四");
+  check("名单: 没存过用内置名单", getDefaultRoster().join(",") === DEFAULT_ROSTER.join(","));
+  setRoster("甲\n乙\n甲");
+  check("名单: 自定义名单生效", getDefaultRoster().join(",") === "甲,乙");
+  setRoster("   \n");
+  check("名单: 存成空名单回落内置", getDefaultRoster().join(",") === DEFAULT_ROSTER.join(","));
+  setRoster(DEFAULT_ROSTER.join("\n"));
+  check("名单: 与内置一致时不留存储", !store.has("classworks:roster"));
 }
 
 if (failed) {
