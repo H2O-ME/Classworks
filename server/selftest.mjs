@@ -14,7 +14,7 @@ const dir = mkdtempSync(join(tmpdir(), 'classworks-selftest-'))
 const DB_PATH = join(dir, 'db.sqlite')
 
 const child = spawn(process.execPath, ['dist/index.js'], {
-  env: { ...process.env, PORT: String(PORT), BOARD_TOKEN, DB_PATH, CORS_ORIGINS: '*' },
+  env: { ...process.env, PORT: String(PORT), BOARD_TOKEN, DB_PATH, CORS_ORIGINS: 'https://example.com' },
   stdio: ['ignore', 'pipe', 'inherit'],
 })
 
@@ -74,7 +74,7 @@ try {
     // 这里必须真的起两次：只起一次的话「迁移幂等」只是注释，没有断言。
     const startMigrateInstance = async (port) => {
       const instance = spawn(process.execPath, ['dist/index.js'], {
-        env: { ...process.env, PORT: String(port), BOARD_TOKEN, DB_PATH: legacyPath, CORS_ORIGINS: '*' },
+        env: { ...process.env, PORT: String(port), BOARD_TOKEN, DB_PATH: legacyPath, CORS_ORIGINS: 'https://example.com' },
         stdio: ['ignore', 'pipe', 'inherit'],
       })
       for (let i = 0; i < 40; i++) {

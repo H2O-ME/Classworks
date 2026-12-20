@@ -60,7 +60,7 @@ pnpm --dir server selftest   # = tsc 编译 + node selftest.mjs
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
 | `BOARD_TOKEN` | 空 | 写入口令，必填否则所有人只读；固定口令即可（如 `seewo`），要更强就用 `openssl rand -hex 24` 生成随机串 |
-| `CORS_ORIGINS` | `*` | 逗号分隔的允许源，`*` 表示任意 |
+| `CORS_ORIGINS` | `http://localhost:3031,http://127.0.0.1:3031` | 逗号分隔的允许源白名单；不支持通配符，生产同源部署无需配置 |
 | `PORT` | `3100` | 监听端口 |
 | `DB_PATH` | `data/db.sqlite` | SQLite 文件（WAL 会附带 `-wal`/`-shm`） |
 

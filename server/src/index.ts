@@ -13,8 +13,12 @@ import { SUBJECTS, openDb, today } from './core.ts'
 
 const PORT = Number(process.env.PORT) || 3100
 const BOARD_TOKEN = process.env.BOARD_TOKEN ?? ''
-// 逗号分隔；`*` 表示任意源。
-const ORIGINS = (process.env.CORS_ORIGINS ?? '*').split(',').map((s) => s.trim()).filter(Boolean)
+// 逗号分隔的明确来源白名单；生产同源访问不需要 CORS，不能再配通配符 `*`。
+// 默认只放本机 Vite 开发地址，线上需要额外跨域来源时在 server/.env 里显式列出。
+const ORIGINS = (process.env.CORS_ORIGINS ?? 'http://localhost:3031,http://127.0.0.1:3031')
+  .split(',')
+  .map((s) => s.trim())
+  .filter((origin) => origin && origin !== '*')
 
 const db = openDb()
 const qBoard = db.prepare('SELECT subject, content, updated_at FROM homeworks WHERE date = ?')
@@ -99,7 +103,7 @@ const app = new Hono()
 app.use(
   '/api/*',
   cors({
-    origin: ORIGINS.includes('*') ? '*' : (o) => (o && ORIGINS.includes(o) ? o : undefined),
+    origin: (o) => (o && ORIGINS.includes(o) ? o : undefined),
     allowMethods: ['GET', 'POST', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'X-Board-Token'],
     maxAge: 86400,
